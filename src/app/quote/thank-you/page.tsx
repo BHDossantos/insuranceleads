@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { DEFAULT_AGENCY_NAME } from "@/lib/constants";
 
-function Content({ searchParams }: { searchParams: { agency?: string } }) {
-  const agency = searchParams.agency || DEFAULT_AGENCY_NAME;
+// The agency name is fixed server-side; the query string is not trusted, so a
+// crafted link cannot make this page name a different company.
+function Content() {
+  const agency = DEFAULT_AGENCY_NAME;
   return (
     <div className="mx-auto max-w-xl">
       <div className="card space-y-4 text-center">
@@ -22,10 +24,10 @@ function Content({ searchParams }: { searchParams: { agency?: string } }) {
   );
 }
 
-export default function ThankYouPage({ searchParams }: { searchParams: { agency?: string } }) {
+export default function ThankYouPage() {
   return (
     <Suspense>
-      <Content searchParams={searchParams} />
+      <Content />
     </Suspense>
   );
 }

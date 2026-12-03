@@ -206,24 +206,24 @@ export default function QuoteForm() {
           <h2 className="text-xl font-bold">Tell us about you</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="label">First name *</label>
-              <input className="input" value={contact.firstName} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} />
+              <label htmlFor="contact-firstName" className="label">First name *</label>
+              <input id="contact-firstName" autoComplete="given-name" className="input" value={contact.firstName} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} />
             </div>
             <div>
-              <label className="label">Last name *</label>
-              <input className="input" value={contact.lastName} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} />
+              <label htmlFor="contact-lastName" className="label">Last name *</label>
+              <input id="contact-lastName" autoComplete="family-name" className="input" value={contact.lastName} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} />
             </div>
             <div>
-              <label className="label">Email *</label>
-              <input className="input" type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+              <label htmlFor="contact-email" className="label">Email *</label>
+              <input id="contact-email" autoComplete="email" className="input" type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
             </div>
             <div>
-              <label className="label">Phone *</label>
-              <input className="input" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} placeholder="(555) 123-4567" />
+              <label htmlFor="contact-phone" className="label">Phone *</label>
+              <input id="contact-phone" autoComplete="tel" type="tel" inputMode="tel" className="input" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} placeholder="(555) 123-4567" />
             </div>
             <div>
-              <label className="label">State *</label>
-              <select className="input" value={contact.state} onChange={(e) => setContact({ ...contact, state: e.target.value })}>
+              <label htmlFor="contact-state" className="label">State *</label>
+              <select id="contact-state" autoComplete="address-level1" className="input" value={contact.state} onChange={(e) => setContact({ ...contact, state: e.target.value })}>
                 <option value="">Select…</option>
                 {US_STATES.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -231,8 +231,8 @@ export default function QuoteForm() {
               </select>
             </div>
             <div>
-              <label className="label">ZIP</label>
-              <input className="input" value={contact.zip} onChange={(e) => setContact({ ...contact, zip: e.target.value })} />
+              <label htmlFor="contact-zip" className="label">ZIP</label>
+              <input id="contact-zip" autoComplete="postal-code" inputMode="numeric" className="input" value={contact.zip} onChange={(e) => setContact({ ...contact, zip: e.target.value })} />
             </div>
           </div>
           <div className="flex justify-between">
