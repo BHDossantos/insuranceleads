@@ -24,16 +24,23 @@ export const consentSchema = z.object({
 });
 
 export const leadInputSchema = z.object({
-  productType: z.string().min(1),
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
-  email: z.string().min(3),
-  phone: z.string().min(7),
+  productType: z.string().min(1).max(40),
+  firstName: z.string().min(1).max(100),
+  lastName: z.string().min(1).max(100),
+  email: z.string().min(3).max(254),
+  phone: z.string().min(7).max(32),
   state: z.string().min(2).max(2),
-  zip: z.string().optional(),
-  details: z.record(z.any()).default({}),
-  campaignId: z.string().optional(),
-  sourceId: z.string().optional(),
+  zip: z.string().max(10).optional(),
+  // Public endpoint: cap the free-form details object so one request cannot
+  // store an arbitrarily large blob.
+  details: z
+    .record(z.any())
+    .default({})
+    .refine((d) => Object.keys(d).length <= 50 && JSON.stringify(d).length <= 10_000, {
+      message: "details is too large",
+    }),
+  campaignId: z.string().max(100).optional(),
+  sourceId: z.string().max(100).optional(),
   consent: consentSchema,
 });
 
