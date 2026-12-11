@@ -5,11 +5,12 @@ import { prisma } from "@/lib/db";
 
 // POST /api/leads/:id/outcome — upsert quote/bind outcome for ROI tracking.
 // Body: { quotedPremium?, carrier?, policyType?, bound?, estimatedCommission?, lostReason? }
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireOperator(req);
   if (denied) return denied;
+  const { id } = await params;
   const body = await req.json().catch(() => ({}));
-  const lead = await prisma.lead.findUnique({ where: { id: params.id } });
+  const lead = await prisma.lead.findUnique({ where: { id } });
   if (!lead) return NextResponse.json({ error: "Lead not found" }, { status: 404 });
 
   const bound = Boolean(body.bound);

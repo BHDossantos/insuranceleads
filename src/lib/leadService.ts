@@ -12,7 +12,10 @@ import { normalizeEmail, normalizePhone, isValidEmail, isValidPhone } from "./ut
 export const consentSchema = z.object({
   agencyName: z.string().min(1, "Agency name is required for one-to-one consent"),
   consentText: z.string().min(1),
+  // Required: one-to-one consent to calls and email about this quote request.
   tcpaConsent: z.boolean().default(false),
+  // Optional and separate: set only by the consumer's own SMS checkbox. Never
+  // required, never inferred from tcpaConsent, defaults to no consent.
   smsConsent: z.boolean().default(false),
   emailConsent: z.boolean().default(false),
   phoneConsent: z.boolean().default(false),
@@ -61,7 +64,8 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
   if (!getProduct(input.productType)) errors.push(`Unknown product type: ${input.productType}`);
   if (!isValidEmail(input.email)) errors.push("Invalid email address");
   if (!isValidPhone(input.phone)) errors.push("Invalid US phone number");
-  if (!input.consent.tcpaConsent) errors.push("TCPA one-to-one consent is required");
+  // Only the call/email consent is a condition of submitting; SMS consent is never required.
+  if (!input.consent.tcpaConsent) errors.push("Consent to be contacted by phone call and email is required");
   if (errors.length) return { ok: false, errors };
 
   const email = normalizeEmail(input.email);
@@ -128,7 +132,7 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
           agencyId: routing.agencyId,
           consentText: input.consent.consentText,
           tcpaConsent: input.consent.tcpaConsent,
-          smsConsent: input.consent.smsConsent,
+          smsConsent: input.consent.smsConsent === true,
           emailConsent: input.consent.emailConsent,
           phoneConsent: input.consent.phoneConsent,
           tcpaVersion: input.consent.tcpaVersion,
@@ -167,7 +171,7 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
     productType: lead.productType,
     agencyName: input.consent.agencyName,
     emailConsent: input.consent.emailConsent,
-    smsConsent: input.consent.smsConsent,
+    smsConsent: input.consent.smsConsent === true,
     agentUserId: assignedAgent?.userId ?? null,
   });
 

@@ -58,3 +58,49 @@ it("unknown product URLs return to product selection instead of a dead end", () 
   expect(text(render())).toContain("What do you want to insure?");
   expect(fetch).not.toHaveBeenCalled();
 });
+function reachConsent() {
+  render();
+  hooks.states[2] = { firstName: "Test", lastName: "Visitor", email: "visitor@example.test", phone: "6175550123", state: "MA", zip: "02110" };
+  click("Continue");
+  nodes(render()).find(n => n.type === "input" && n.props.type === "number").props.onChange({ target: { value: "2" } });
+  click("Continue"); click("Continue to consent");
+}
+function checkboxes() {
+  return nodes(render()).filter(n => n.type === "input" && n.props.type === "checkbox");
+}
+it("keeps SMS consent as a separate, optional, unticked box", () => {
+  reachConsent();
+  const page = text(render());
+  expect(page).toContain("Thrust Insurance");
+  expect(page).not.toContain("Beacon");
+  expect(page).toContain("Message frequency varies");
+  expect(page).toContain("Reply STOP to opt out, HELP for help");
+  const [contact, sms] = checkboxes();
+  expect(checkboxes()).toHaveLength(2);
+  contact.props.onChange({ target: { checked: true } });
+  const [contactAfter, smsAfter] = checkboxes();
+  expect(contactAfter.props.checked).toBe(true);
+  expect(smsAfter.props.checked).toBe(false);
+  expect(sms.props.checked).toBe(false);
+});
+it("does not accept SMS consent in place of the required call/email consent", () => {
+  reachConsent();
+  checkboxes()[1].props.onChange({ target: { checked: true } });
+  click("Submit request");
+  expect(text(render())).toContain("You must provide consent to be contacted by phone call and email");
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("submits without SMS consent when only the required box is ticked", async () => {
+  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, temperature: "warm" }) }));
+  vi.stubGlobal("fetch", fetchMock);
+  reachConsent();
+  checkboxes()[0].props.onChange({ target: { checked: true } });
+  const submit = nodes(render()).find(n => n.type === "button" && text(n) === "Submit request");
+  await submit.props.onClick();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const body = JSON.parse((fetchMock.mock.calls[0] as any[])[1].body);
+  expect(body.consent).toMatchObject({
+    agencyName: "Thrust Insurance", tcpaConsent: true, emailConsent: true, phoneConsent: true, smsConsent: false,
+  });
+  expect(body.consent.consentText).not.toContain("Message frequency varies");
+});

@@ -4,7 +4,7 @@
 import { PrismaClient } from "@prisma/client";
 import { createLead, type LeadInput } from "../src/lib/leadService";
 import {
-  buildConsentText,
+  buildConsentRecordText,
   DEFAULT_AGENCY_NAME,
   TCPA_VERSION,
   PRIVACY_POLICY_VERSION,
@@ -30,7 +30,7 @@ async function reset() {
 function consentFor(agencyName: string) {
   return {
     agencyName,
-    consentText: buildConsentText(agencyName),
+    consentText: buildConsentRecordText(agencyName, true),
     tcpaConsent: true,
     smsConsent: true,
     emailConsent: true,

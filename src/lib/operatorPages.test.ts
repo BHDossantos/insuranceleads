@@ -5,7 +5,7 @@ vi.mock("@/lib/db", () => {
   const proxy: any = new Proxy(() => {}, { get: () => proxy, apply: () => state.db() });
   return { prisma: proxy };
 });
-vi.mock("next/headers", () => ({ headers: () => new Headers({ "x-user-role": "admin" }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-user-role": "admin" }) }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
 beforeEach(() => {
   state.db.mockClear();
@@ -21,7 +21,7 @@ it("denies direct rendering of every private page before reading data", async ()
     import("../app/agent/leads/[id]/page"),
   ]);
   for (const module of modules) {
-    await expect((module.default as Function)({ params: { id: "private" }, searchParams: {} })).rejects.toThrow("NOT_FOUND");
+    await expect((module.default as Function)({ params: Promise.resolve({ id: "private" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
   }
   expect(state.db).not.toHaveBeenCalled();
 });
