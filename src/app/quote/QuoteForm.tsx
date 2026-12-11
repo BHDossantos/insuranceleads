@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { validateProductDetails } from "@/lib/validateDetails";
 import { initialQuoteProduct, reviewDetails, validateQuoteContact } from "@/lib/quoteReview";
@@ -8,6 +9,8 @@ import { PRODUCTS, getProduct, type FormField } from "@/lib/products";
 import {
   DEFAULT_AGENCY_NAME,
   buildConsentText,
+  buildConsentRecordText,
+  buildSmsConsentText,
   US_STATES,
   PRIVACY_POLICY_VERSION,
   TERMS_VERSION,
@@ -34,12 +37,15 @@ export default function QuoteForm() {
     zip: "",
   });
   const [details, setDetails] = useState<Details>({});
-  const [consent, setConsent] = useState({ tcpa: false, sms: false, email: false, phone: false });
+  // contact = required consent to calls and email about this quote.
+  // sms = separate, optional text-message consent; nothing else ever sets it.
+  const [consent, setConsent] = useState({ contact: false, sms: false });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const def = useMemo(() => getProduct(product), [product]);
   const consentText = buildConsentText(DEFAULT_AGENCY_NAME);
+  const smsConsentText = buildSmsConsentText(DEFAULT_AGENCY_NAME);
 
   function renderField(f: FormField) {
     const value = details[f.name];
@@ -103,8 +109,8 @@ export default function QuoteForm() {
       setError(validationError);
       return;
     }
-    if (!consent.tcpa) {
-      setError("You must provide consent to be contacted.");
+    if (!consent.contact) {
+      setError("You must provide consent to be contacted by phone call and email.");
       return;
     }
     setSubmitting(true);
@@ -123,11 +129,12 @@ export default function QuoteForm() {
           details,
           consent: {
             agencyName: DEFAULT_AGENCY_NAME,
-            consentText,
-            tcpaConsent: consent.tcpa,
+            // Record the exact wording agreed to: the SMS disclosure is included only if ticked.
+            consentText: buildConsentRecordText(DEFAULT_AGENCY_NAME, consent.sms),
+            tcpaConsent: consent.contact,
             smsConsent: consent.sms,
-            emailConsent: consent.email,
-            phoneConsent: consent.phone,
+            emailConsent: consent.contact,
+            phoneConsent: consent.contact,
             tcpaVersion: TCPA_VERSION,
             privacyPolicyVersion: PRIVACY_POLICY_VERSION,
             termsVersion: TERMS_VERSION,
@@ -142,10 +149,7 @@ export default function QuoteForm() {
         setSubmitting(false);
         return;
       }
-      const q = new URLSearchParams({
-        agency: DEFAULT_AGENCY_NAME,
-        temp: data.temperature ?? "",
-      });
+      const q = new URLSearchParams({ temp: data.temperature ?? "" });
       router.push(`/quote/thank-you?${q.toString()}`);
     } catch {
       setError("Network error. Please try again.");
@@ -312,33 +316,33 @@ export default function QuoteForm() {
           <h2 className="text-xl font-bold">Consent to be contacted</h2>
           <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
             {consentText}
+            <p className="mt-2">
+              Read the <Link href="/privacy" className="font-medium text-brand-700 underline">Privacy Policy</Link> and{" "}
+              <Link href="/terms" className="font-medium text-brand-700 underline">Terms of Use</Link>.
+            </p>
           </div>
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
               className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600"
-              checked={consent.tcpa}
-              onChange={(e) => setConsent({ ...consent, tcpa: e.target.checked, sms: e.target.checked, email: e.target.checked, phone: e.target.checked })}
+              checked={consent.contact}
+              onChange={(e) => setConsent({ ...consent, contact: e.target.checked })}
             />
             <span className="text-sm text-slate-700">
-              I agree to the above and consent for <strong>{DEFAULT_AGENCY_NAME}</strong> to contact me. *
+              I agree to the above and consent for <strong>{DEFAULT_AGENCY_NAME}</strong> to contact me about my
+              quote request by phone call and email. *
             </span>
           </label>
 
-          <fieldset className="grid gap-2 sm:grid-cols-3">
-            <legend className="label">Channels I allow:</legend>
-            {(["sms", "email", "phone"] as const).map((c) => (
-              <label key={c} className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600"
-                  checked={consent[c]}
-                  onChange={(e) => setConsent({ ...consent, [c]: e.target.checked })}
-                />
-                {c.toUpperCase()}
-              </label>
-            ))}
-          </fieldset>
+          <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600"
+              checked={consent.sms}
+              onChange={(e) => setConsent({ ...consent, sms: e.target.checked })}
+            />
+            <span className="text-sm text-slate-700">{smsConsentText}</span>
+          </label>
 
           <div className="flex justify-between">
             <button className="btn-secondary" disabled={submitting} onClick={() => setStep(3)}>Back</button>

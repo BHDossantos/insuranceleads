@@ -15,20 +15,21 @@ const STAGES = [
 ];
 
 // PUT /api/leads/:id/status  { status, notes? }
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireOperator(req);
   if (denied) return denied;
+  const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const status = String(body.status ?? "");
   if (!STAGES.includes(status)) {
     return NextResponse.json({ error: `Invalid status. Allowed: ${STAGES.join(", ")}` }, { status: 422 });
   }
 
-  const lead = await prisma.lead.findUnique({ where: { id: params.id } });
+  const lead = await prisma.lead.findUnique({ where: { id } });
   if (!lead) return NextResponse.json({ error: "Lead not found" }, { status: 404 });
 
   const updated = await prisma.lead.update({
-    where: { id: params.id },
+    where: { id },
     data: { leadStatus: status },
   });
 

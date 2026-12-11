@@ -16,7 +16,7 @@ function Stat({ label, value, accent }: { label: string; value: string | number;
 }
 
 export default async function AdminDashboard() {
-  requireOperatorPage();
+  await requireOperatorPage();
   const r = await buildDashboardReport();
 
   return (

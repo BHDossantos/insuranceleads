@@ -9,7 +9,7 @@ import AgentsManager from "./AgentsManager";
 export const dynamic = "force-dynamic";
 
 export default async function AdminAgentsPage() {
-  requireOperatorPage();
+  await requireOperatorPage();
   const [agents, agencies] = await Promise.all([
     prisma.agent.findMany({
       include: { user: true, agency: true, _count: { select: { leads: true } } },

@@ -39,7 +39,7 @@ for (const [path, load] of Object.entries(routes)) {
         const req = new NextRequest(`https://insurance.example.test/api/${path}`, {
           method, headers: { "x-user-role": "admin", "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware" },
         });
-        const response = await (handler as Function)(req, { params: { id: 'other-agent-lead', leadId: 'other-agent-lead' } });
+        const response = await (handler as Function)(req, { params: Promise.resolve({ id: 'other-agent-lead', leadId: 'other-agent-lead' }) });
         expect(response.status).toBe(configured ? 401 : 503);
         expect(db.call).not.toHaveBeenCalled();
       }
