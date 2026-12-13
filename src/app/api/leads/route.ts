@@ -3,6 +3,19 @@ import { requireOperator } from "@/lib/operatorAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createLead, leadInputSchema } from "@/lib/leadService";
+import { createRateLimiter } from "@/lib/rateLimit";
+import { PUBLIC_INTAKE_LIMIT, PUBLIC_INTAKE_WINDOW_MS, isHoneypotFilled } from "@/lib/intakeGuard";
+
+// Best-effort per-IP limit for the public intake endpoint (per server instance).
+const intakeLimiter = createRateLimiter({ limit: PUBLIC_INTAKE_LIMIT, windowMs: PUBLIC_INTAKE_WINDOW_MS });
+
+function clientIp(req: NextRequest): string | undefined {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    undefined
+  );
+}
 
 // GET /api/leads?status=&temperature=&product=&agentId=&q=
 export async function GET(req: NextRequest) {
@@ -38,12 +51,29 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/leads — public intake endpoint.
+// Anonymous callers get back only { ok, leadId } (or { ok: false, errors }); the
+// lead's score, temperature, assigned agent and routing reason stay internal.
 export async function POST(req: NextRequest) {
+  const ipAddress = clientIp(req);
+  const limited = intakeLimiter.check(ipAddress ?? "unknown");
+  if (!limited.allowed) {
+    return NextResponse.json(
+      { ok: false, errors: ["Too many requests. Please try again in a few minutes."] },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ ok: false, errors: ["Invalid JSON body"] }, { status: 400 });
+  }
+
+  // Honeypot: a person never fills the hidden field. Answer like a success so the
+  // bot learns nothing, but store nothing and notify no one.
+  if (isHoneypotFilled(body)) {
+    return NextResponse.json({ ok: true }, { status: 201 });
   }
 
   const parsed = leadInputSchema.safeParse(body);
@@ -54,12 +84,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ipAddress =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    undefined;
   const userAgent = req.headers.get("user-agent") ?? undefined;
 
   const result = await createLead(parsed.data, { ipAddress, userAgent });
-  return NextResponse.json(result, { status: result.ok ? 201 : 422 });
+  if (!result.ok) {
+    return NextResponse.json({ ok: false, errors: result.errors ?? [] }, { status: 422 });
+  }
+  return NextResponse.json({ ok: true, leadId: result.leadId }, { status: 201 });
 }
