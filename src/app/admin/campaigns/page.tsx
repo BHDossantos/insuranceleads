@@ -6,7 +6,7 @@ import CampaignsManager from "./CampaignsManager";
 export const dynamic = "force-dynamic";
 
 export default async function AdminCampaignsPage() {
-  requireOperatorPage();
+  await requireOperatorPage();
   const campaigns = await prisma.campaign.findMany({
     include: { _count: { select: { leads: true } } },
     orderBy: { createdAt: "desc" },

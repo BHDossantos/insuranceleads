@@ -6,11 +6,12 @@ import { updateAgent } from "@/lib/adminService";
 export const dynamic = "force-dynamic";
 
 // GET /api/agents/:id
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireOperator(_req);
   if (denied) return denied;
+  const { id } = await params;
   const agent = await prisma.agent.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: { user: true, agency: true, _count: { select: { leads: true } } },
   });
   if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
@@ -18,13 +19,14 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 // PUT /api/agents/:id — update agent + backing user fields.
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireOperator(req);
   if (denied) return denied;
+  const { id } = await params;
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   try {
-    const agent = await updateAgent(params.id, body);
+    const agent = await updateAgent(id, body);
     return NextResponse.json(agent);
   } catch (err) {
     const msg = (err as Error).message;

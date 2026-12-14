@@ -4,6 +4,7 @@ import { operatorAccess } from "./operatorAccess";
 
 // Each page calls this before accessing data. A layout or middleware alone is
 // insufficient because page rendering can run independently or in parallel.
-export function requireOperatorPage(): void {
-  if (operatorAccess(headers(), "GET")) notFound();
+// Callers must await it: in Next 15 request headers are only available async.
+export async function requireOperatorPage(): Promise<void> {
+  if (operatorAccess(await headers(), "GET")) notFound();
 }

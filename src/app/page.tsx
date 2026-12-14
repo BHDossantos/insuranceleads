@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PRODUCTS } from "@/lib/products";
+import { CONTACT_PHONES } from "@/lib/constants";
 
 const groupLabels: Record<string, string> = {
   personal: "Personal lines",
@@ -26,9 +27,9 @@ export default function HomePage() {
             <Link href="/quote" className="btn-primary px-6 py-3 text-base">
               Get my insurance quote
             </Link>
-            <Link href="/agent" className="btn-secondary px-6 py-3 text-base">
-              I&apos;m an agent
-            </Link>
+            <a href={`tel:${CONTACT_PHONES[0].tel}`} className="btn-secondary px-6 py-3 text-base">
+              Call {CONTACT_PHONES[0].display}
+            </a>
           </div>
           <p className="text-xs text-slate-500">
             We collect clear, one-to-one consent before any agent contacts you.

@@ -12,8 +12,9 @@ function Content() {
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl">✓</div>
         <h1 className="text-2xl font-bold">Your request has been received.</h1>
         <p className="text-slate-600">
-          A licensed insurance professional from <strong>{agency}</strong> may contact you shortly using
-          the channels you approved. You can reply STOP to texts or unsubscribe from emails at any time.
+          A licensed insurance professional from <strong>{agency}</strong> may contact you shortly by phone
+          call or email. We will only text you if you opted in to text messages, and you can reply STOP to
+          any text or unsubscribe from emails at any time.
         </p>
         <div className="flex justify-center gap-3 pt-2">
           <Link href="/" className="btn-secondary">Back to home</Link>

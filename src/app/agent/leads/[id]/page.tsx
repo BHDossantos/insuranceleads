@@ -9,10 +9,11 @@ import LeadActions from "./LeadActions";
 
 export const dynamic = "force-dynamic";
 
-export default async function LeadDetailPage({ params }: { params: { id: string } }) {
-  requireOperatorPage();
+export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOperatorPage();
+  const { id } = await params;
   const lead = await prisma.lead.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       assignedAgent: { include: { user: true, agency: true } },
       agency: true,

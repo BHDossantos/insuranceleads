@@ -8,17 +8,29 @@ import { routeLead } from "./routing";
 import { getProduct } from "./products";
 import { notifyOnNewLead } from "./notifications";
 import { normalizeEmail, normalizePhone, isValidEmail, isValidPhone } from "./util";
+import {
+  DEFAULT_AGENCY_NAME,
+  PRIVACY_POLICY_VERSION,
+  TERMS_VERSION,
+  TCPA_VERSION,
+  buildConsentRecordText,
+} from "./constants";
 
 export const consentSchema = z.object({
   agencyName: z.string().min(1, "Agency name is required for one-to-one consent"),
-  consentText: z.string().min(1),
+  // Accepted for backwards compatibility but never stored: the server builds the
+  // stored wording itself from the consent version (see serverConsentText).
+  consentText: z.string().optional(),
+  // Required: one-to-one consent to calls and email about this quote request.
   tcpaConsent: z.boolean().default(false),
+  // Optional and separate: set only by the consumer's own SMS checkbox. Never
+  // required, never inferred from tcpaConsent, defaults to no consent.
   smsConsent: z.boolean().default(false),
   emailConsent: z.boolean().default(false),
   phoneConsent: z.boolean().default(false),
-  tcpaVersion: z.string().default("v1"),
-  privacyPolicyVersion: z.string().default("v1"),
-  termsVersion: z.string().default("v1"),
+  tcpaVersion: z.string().default(TCPA_VERSION),
+  privacyPolicyVersion: z.string().default(PRIVACY_POLICY_VERSION),
+  termsVersion: z.string().default(TERMS_VERSION),
   landingPageUrl: z.string().optional(),
   campaignSource: z.string().optional(),
 });
@@ -38,6 +50,30 @@ export const leadInputSchema = z.object({
 });
 
 export type LeadInput = z.infer<typeof leadInputSchema>;
+
+/** True when the request carries the consent/policy versions this server currently shows. */
+export function isCurrentConsentVersion(consent: z.infer<typeof consentSchema>): boolean {
+  return (
+    consent.tcpaVersion === TCPA_VERSION &&
+    consent.privacyPolicyVersion === PRIVACY_POLICY_VERSION &&
+    consent.termsVersion === TERMS_VERSION
+  );
+}
+
+/**
+ * The consent wording to store, built on the server from the consent version the
+ * form showed. Returns null when the request names a version or an agency this
+ * server has no wording for, so a tampered or stale request cannot store its own
+ * text as the legal record.
+ */
+export function serverConsentText(
+  consent: z.infer<typeof consentSchema>,
+  allowedAgencyNames: readonly string[] = [DEFAULT_AGENCY_NAME],
+): string | null {
+  if (!allowedAgencyNames.includes(consent.agencyName)) return null;
+  if (!isCurrentConsentVersion(consent)) return null;
+  return buildConsentRecordText(consent.agencyName, consent.smsConsent === true);
+}
 
 export interface IntakeContext {
   ipAddress?: string;
@@ -61,7 +97,11 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
   if (!getProduct(input.productType)) errors.push(`Unknown product type: ${input.productType}`);
   if (!isValidEmail(input.email)) errors.push("Invalid email address");
   if (!isValidPhone(input.phone)) errors.push("Invalid US phone number");
-  if (!input.consent.tcpaConsent) errors.push("TCPA one-to-one consent is required");
+  // Only the call/email consent is a condition of submitting; SMS consent is never required.
+  if (!input.consent.tcpaConsent) errors.push("Consent to be contacted by phone call and email is required");
+  if (!isCurrentConsentVersion(input.consent)) {
+    errors.push("The consent wording has changed. Please reload the page and submit again.");
+  }
   if (errors.length) return { ok: false, errors };
 
   const email = normalizeEmail(input.email);
@@ -88,6 +128,16 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
       ),
     ),
   );
+
+  // The stored consent wording is built here from the version, never taken from
+  // the request. The named agency must be the site's own or an active agency.
+  const consentText = serverConsentText(input.consent, [
+    DEFAULT_AGENCY_NAME,
+    ...agencies.map((a) => a.name),
+  ]);
+  if (consentText === null) {
+    return { ok: false, errors: ["The consent names an agency this site does not represent."] };
+  }
 
   const scored = scoreLead({
     productType: input.productType,
@@ -126,9 +176,10 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
         create: {
           agencyName: input.consent.agencyName,
           agencyId: routing.agencyId,
-          consentText: input.consent.consentText,
+          // Server-built wording for this version, never the text the browser sent.
+          consentText,
           tcpaConsent: input.consent.tcpaConsent,
-          smsConsent: input.consent.smsConsent,
+          smsConsent: input.consent.smsConsent === true,
           emailConsent: input.consent.emailConsent,
           phoneConsent: input.consent.phoneConsent,
           tcpaVersion: input.consent.tcpaVersion,
@@ -167,7 +218,7 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
     productType: lead.productType,
     agencyName: input.consent.agencyName,
     emailConsent: input.consent.emailConsent,
-    smsConsent: input.consent.smsConsent,
+    smsConsent: input.consent.smsConsent === true,
     agentUserId: assignedAgent?.userId ?? null,
   });
 

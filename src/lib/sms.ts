@@ -5,6 +5,8 @@
 // network or database; the webhook route applies the resulting action to the
 // suppression list.
 
+import { CONTACT_PHONES, PLATFORM_NAME } from "./constants";
+
 export type SmsAction = "opt_out" | "opt_in" | "help" | "none";
 
 // Standard CTIA keywords (case-insensitive, punctuation/whitespace tolerant).
@@ -24,5 +26,5 @@ export function parseSmsKeyword(body: string): SmsAction {
 export const SMS_REPLIES: Record<Exclude<SmsAction, "none">, string> = {
   opt_out: "You have been unsubscribed and will receive no further messages. Reply START to opt back in.",
   opt_in: "You are subscribed again. Reply STOP to unsubscribe, HELP for help.",
-  help: "Insurance Lead Engine alerts. Reply STOP to unsubscribe. Msg & data rates may apply.",
+  help: `${PLATFORM_NAME}: insurance quote updates. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out. Help: ${CONTACT_PHONES[0].display}.`,
 };

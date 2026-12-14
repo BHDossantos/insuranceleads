@@ -11,13 +11,14 @@ const PIPELINE = ["new", "contacted", "quoted", "follow_up", "bound", "lost"];
 export default async function AgentDashboard({
   searchParams,
 }: {
-  searchParams: { temperature?: string; status?: string; product?: string };
+  searchParams: Promise<{ temperature?: string; status?: string; product?: string }>;
 }) {
-  requireOperatorPage();
+  await requireOperatorPage();
+  const filters = await searchParams;
   const where: Record<string, unknown> = {};
-  if (searchParams.temperature) where.temperature = searchParams.temperature;
-  if (searchParams.status) where.leadStatus = searchParams.status;
-  if (searchParams.product) where.productType = searchParams.product;
+  if (filters.temperature) where.temperature = filters.temperature;
+  if (filters.status) where.leadStatus = filters.status;
+  if (filters.product) where.productType = filters.product;
 
   const [leads, statusCounts] = await Promise.all([
     prisma.lead.findMany({
