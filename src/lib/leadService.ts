@@ -1,7 +1,7 @@
 // Lead intake orchestration: validate -> dedupe -> score -> persist lead +
 // consent -> route -> log activity. Shared by the public form and POST /leads.
 
-import { z } from "zod";
+import { z } from "./zod";
 import { prisma } from "./db";
 import { scoreLead } from "./scoring";
 import { routeLead } from "./routing";
@@ -43,7 +43,7 @@ export const leadInputSchema = z.object({
   phone: z.string().min(7),
   state: z.string().min(2).max(2),
   zip: z.string().optional(),
-  details: z.record(z.any()).default({}),
+  details: z.record(z.string(), z.any()).default({}),
   campaignId: z.string().optional(),
   sourceId: z.string().optional(),
   consent: consentSchema,

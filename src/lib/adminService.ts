@@ -1,7 +1,7 @@
 // Validation schemas + service helpers for admin management of agents and
 // campaigns. Kept separate from route handlers so the logic is unit-testable.
 
-import { z } from "zod";
+import { z } from "./zod";
 import { prisma } from "./db";
 import { listToCsv, normalizeEmail, isValidEmail } from "./util";
 import { PRODUCTS } from "./products";
@@ -20,25 +20,40 @@ const productList = z
   .transform((v) => (Array.isArray(v) ? v : v.split(",")))
   .transform((arr) => arr.map((s) => s.trim().toLowerCase()).filter(Boolean));
 
-export const agentCreateSchema = z.object({
+const languageList = z
+  .union([z.array(z.string()), z.string()])
+  .transform((v) => (Array.isArray(v) ? v : v.split(",")))
+  .transform((arr) => arr.map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+// Field rules shared by create and update. Defaults live only on the create
+// schema: zod 4 applies a field's default even inside .partial(), so building the
+// update schema from the create schema would reset fields the request left out.
+const agentFields = {
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.string().min(3),
   phone: z.string().optional(),
   agencyId: z.string().min(1),
-  licenseStates: stateList.default([]),
-  productsEnabled: productList.default([]),
-  languages: z
-    .union([z.array(z.string()), z.string()])
-    .transform((v) => (Array.isArray(v) ? v : v.split(",")))
-    .transform((arr) => arr.map((s) => s.trim().toLowerCase()).filter(Boolean))
-    .default(["en"]),
-  capacityPerDay: z.coerce.number().int().min(0).default(25),
-  routingWeight: z.coerce.number().int().min(1).default(1),
-  status: z.enum(["active", "paused"]).default("active"),
+  licenseStates: stateList,
+  productsEnabled: productList,
+  languages: languageList,
+  capacityPerDay: z.coerce.number().int().min(0),
+  routingWeight: z.coerce.number().int().min(1),
+  status: z.enum(["active", "paused"]),
+};
+
+export const agentCreateSchema = z.object({
+  ...agentFields,
+  licenseStates: agentFields.licenseStates.default([]),
+  productsEnabled: agentFields.productsEnabled.default([]),
+  languages: agentFields.languages.default(["en"]),
+  capacityPerDay: agentFields.capacityPerDay.default(25),
+  routingWeight: agentFields.routingWeight.default(1),
+  status: agentFields.status.default("active"),
 });
 
-export const agentUpdateSchema = agentCreateSchema.partial().omit({ email: true });
+// Only the fields the request sends are changed; nothing is defaulted.
+export const agentUpdateSchema = z.object(agentFields).partial().omit({ email: true });
 
 export type AgentCreateInput = z.input<typeof agentCreateSchema>;
 
@@ -133,7 +148,9 @@ export async function updateAgent(id: string, input: unknown) {
 // Campaigns
 // -------------------------------------------------------------------------
 
-export const campaignCreateSchema = z.object({
+// As with agents, the status default lives only on the create schema so that an
+// update that leaves status out does not reset it to "active".
+const campaignFields = {
   name: z.string().min(1),
   channel: z.string().optional(),
   source: z.string().optional(),
@@ -142,10 +159,15 @@ export const campaignCreateSchema = z.object({
   utmCampaign: z.string().optional(),
   budget: z.coerce.number().min(0).optional(),
   costPerLead: z.coerce.number().min(0).optional(),
-  status: z.enum(["active", "paused", "archived"]).default("active"),
+  status: z.enum(["active", "paused", "archived"]),
+};
+
+export const campaignCreateSchema = z.object({
+  ...campaignFields,
+  status: campaignFields.status.default("active"),
 });
 
-export const campaignUpdateSchema = campaignCreateSchema.partial();
+export const campaignUpdateSchema = z.object(campaignFields).partial();
 
 export async function createCampaign(input: unknown) {
   const parsed = campaignCreateSchema.parse(input);
