@@ -1,10 +1,7 @@
 // Notification service (MVP).
 //
-// Sends a consumer confirmation and an agent new-lead alert when a lead is
-// created. This is a pluggable stub: it respects the Suppression list and
-// channel-level consent, logs the message, and records it on the lead's
-// ActivityLog. Swap `deliver()` for Twilio (SMS) / SendGrid|Resend (email) in
-// production — the call sites and compliance checks stay the same.
+// Delivery is disabled until a real provider is configured.
+// Keep consent and suppression checks in place without claiming a send.
 
 import { prisma } from "./db";
 import { normalizeEmail, normalizePhone } from "./util";
@@ -34,19 +31,13 @@ async function isSuppressed(channel: Channel, to: string): Promise<boolean> {
   return Boolean(hit);
 }
 
-// Replace this with a real provider call.
-async function deliver(input: NotificationInput): Promise<void> {
-  const tag = input.channel === "email" ? "EMAIL" : "SMS";
-  // eslint-disable-next-line no-console
-  console.log(`[notify:${tag}] -> ${input.to} :: ${input.subject ?? ""} ${input.body}`);
-}
+const NO_PROVIDER = "notification provider not configured";
 
 export async function sendNotification(input: NotificationInput): Promise<NotificationResult> {
   if (await isSuppressed(input.channel, input.to)) {
     return { sent: false, channel: input.channel, to: input.to, reason: "recipient suppressed (opt-out)" };
   }
-  await deliver(input);
-  return { sent: true, channel: input.channel, to: input.to };
+  return { sent: false, channel: input.channel, to: input.to, reason: NO_PROVIDER };
 }
 
 interface LeadNotifyContext {
@@ -100,9 +91,9 @@ export async function notifyOnNewLead(ctx: LeadNotifyContext): Promise<Notificat
     }
   }
 
-  // Record a single audit entry summarizing what was sent.
+  // Summarize outcomes without copying recipient details into the activity log.
   const summary = results
-    .map((r) => `${r.channel}->${r.to}: ${r.sent ? "sent" : `skipped (${r.reason})`}`)
+    .map((r) => `${r.channel}: ${r.sent ? "sent" : `skipped (${r.reason})`}`)
     .join("; ");
   if (summary) {
     await prisma.activityLog.create({
