@@ -64,6 +64,25 @@ describe("POST /api/leads (public)", () => {
     expect(intake.createLead).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects an invalid body with field messages in the same wording as before", async () => {
+    const { firstName: _omit, ...noFirstName } = validBody;
+    const res = await post(
+      { ...noFirstName, state: "MAS", consent: { ...validBody.consent, agencyName: "", tcpaConsent: "yes" } },
+      "203.0.113.6",
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      ok: false,
+      errors: [
+        "firstName: Required",
+        "state: String must contain at most 2 character(s)",
+        "consent.agencyName: Agency name is required for one-to-one consent",
+        "consent.tcpaConsent: Expected boolean, received string",
+      ],
+    });
+    expect(intake.createLead).not.toHaveBeenCalled();
+  });
+
   it("rate-limits one IP address after the limit", async () => {
     for (let i = 0; i < PUBLIC_INTAKE_LIMIT; i++) {
       expect((await post(validBody, "203.0.113.4")).status).toBe(201);

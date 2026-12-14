@@ -7,7 +7,9 @@ vi.mock("./db", () => ({
 import {
   validateAgentDomain,
   agentCreateSchema,
+  agentUpdateSchema,
   campaignCreateSchema,
+  campaignUpdateSchema,
 } from "./adminService";
 
 describe("validateAgentDomain", () => {
@@ -63,5 +65,42 @@ describe("campaignCreateSchema", () => {
   });
   it("requires a name", () => {
     expect(() => campaignCreateSchema.parse({})).toThrow();
+  });
+});
+
+describe("update schemas", () => {
+  it("leave out every field the request does not send (no defaults on update)", () => {
+    expect(agentUpdateSchema.parse({})).toEqual({});
+    expect(agentUpdateSchema.parse({ capacityPerDay: "10" })).toEqual({ capacityPerDay: 10 });
+    expect(campaignUpdateSchema.parse({ budget: "100" })).toEqual({ budget: 100 });
+  });
+  it("still validate and normalize the fields that are sent", () => {
+    expect(agentUpdateSchema.parse({ licenseStates: "ma, nh" }).licenseStates).toEqual(["MA", "NH"]);
+    expect(() => agentUpdateSchema.parse({ status: "gone" })).toThrow();
+    expect(() => campaignUpdateSchema.parse({ budget: "-1" })).toThrow();
+  });
+  it("do not accept an email change on agents", () => {
+    expect(agentUpdateSchema.parse({ email: "new@example.test" })).toEqual({});
+  });
+});
+
+describe("validation messages", () => {
+  it("keep the wording the admin screens showed before", () => {
+    const res = agentCreateSchema.safeParse({
+      lastName: "",
+      email: "a@b.co",
+      agencyId: "g",
+      capacityPerDay: "2.5",
+      routingWeight: "0",
+      status: "gone",
+    });
+    expect(res.success).toBe(false);
+    expect(res.error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([
+      "firstName: Required",
+      "lastName: String must contain at least 1 character(s)",
+      "capacityPerDay: Expected integer, received float",
+      "routingWeight: Number must be greater than or equal to 1",
+      "status: Invalid enum value. Expected 'active' | 'paused', received 'gone'",
+    ]);
   });
 });
