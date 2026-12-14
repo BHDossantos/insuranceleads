@@ -91,7 +91,7 @@ it("does not accept SMS consent in place of the required call/email consent", ()
   expect(fetch).not.toHaveBeenCalled();
 });
 it("submits without SMS consent when only the required box is ticked", async () => {
-  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, temperature: "warm" }) }));
+  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, leadId: "lead-1" }) }));
   vi.stubGlobal("fetch", fetchMock);
   reachConsent();
   checkboxes()[0].props.onChange({ target: { checked: true } });
@@ -103,4 +103,6 @@ it("submits without SMS consent when only the required box is ticked", async () 
     agencyName: "Thrust Insurance", tcpaConsent: true, emailConsent: true, phoneConsent: true, smsConsent: false,
   });
   expect(body.consent.consentText).not.toContain("Message frequency varies");
+  // The hidden honeypot is sent empty by a real visitor.
+  expect(body.referralCode).toBe("");
 });

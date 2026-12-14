@@ -24,7 +24,7 @@ vi.mock("./routing", () => ({
 const notify = vi.hoisted(() => vi.fn(async (_ctx: Record<string, unknown>) => [] as unknown[]));
 vi.mock("./notifications", () => ({ notifyOnNewLead: notify }));
 
-import { createLead, leadInputSchema } from "./leadService";
+import { createLead, leadInputSchema, serverConsentText } from "./leadService";
 
 function input(consent: Record<string, unknown>) {
   return leadInputSchema.parse({
@@ -108,3 +108,63 @@ describe("createLead consent handling", () => {
     expect(consent.consentText).toContain(buildSmsConsentText(DEFAULT_AGENCY_NAME));
   });
 });
+
+describe("stored consent wording is built on the server", () => {
+  it("stores the server's wording, not the text the browser sent", async () => {
+    const result = await createLead(
+      input({
+        tcpaConsent: true,
+        emailConsent: true,
+        phoneConsent: true,
+        consentText: "Tampered wording that the form never showed.",
+      }),
+    );
+    expect(result.ok).toBe(true);
+    const consent = db.leadCreate.mock.calls[0][0].data.consent.create;
+    expect(consent.consentText).toBe(buildConsentRecordText(DEFAULT_AGENCY_NAME, false));
+    expect(consent.consentText).not.toContain("Tampered");
+  });
+
+  it("builds the SMS disclosure from the SMS box, not from the browser text", async () => {
+    await createLead(
+      input({ tcpaConsent: true, emailConsent: true, phoneConsent: true, smsConsent: true, consentText: "x" }),
+    );
+    const consent = db.leadCreate.mock.calls[0][0].data.consent.create;
+    expect(consent.consentText).toBe(buildConsentRecordText(DEFAULT_AGENCY_NAME, true));
+  });
+
+  it("still accepts a request that sends no consent text at all", async () => {
+    const parsed = leadInputSchema.parse({
+      productType: "auto",
+      firstName: "Test",
+      lastName: "Visitor",
+      email: "visitor@example.test",
+      phone: "6175550123",
+      state: "MA",
+      consent: { agencyName: DEFAULT_AGENCY_NAME, tcpaConsent: true, emailConsent: true, phoneConsent: true },
+    });
+    const result = await createLead(parsed);
+    expect(result.ok).toBe(true);
+    expect(db.leadCreate.mock.calls[0][0].data.consent.create.consentText).toBe(
+      buildConsentRecordText(DEFAULT_AGENCY_NAME, false),
+    );
+  });
+
+  it("rejects a consent version this server has no wording for", async () => {
+    const result = await createLead(input({ tcpaConsent: true, tcpaVersion: "1999-01" }));
+    expect(result.ok).toBe(false);
+    expect(result.errors?.join(" ")).toContain("consent wording has changed");
+    expect(db.leadCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects consent naming a different agency", async () => {
+    const result = await createLead(input({ tcpaConsent: true, agencyName: "Some Other Agency" }));
+    expect(result.ok).toBe(false);
+    expect(db.leadCreate).not.toHaveBeenCalled();
+    expect(serverConsentText(input({ tcpaConsent: true, agencyName: "Some Other Agency" }).consent)).toBeNull();
+    expect(serverConsentText(input({ tcpaConsent: true }).consent)).toBe(
+      buildConsentRecordText(DEFAULT_AGENCY_NAME, false),
+    );
+  });
+});
+

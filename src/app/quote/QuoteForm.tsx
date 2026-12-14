@@ -16,6 +16,7 @@ import {
   TERMS_VERSION,
   TCPA_VERSION,
 } from "@/lib/constants";
+import { HONEYPOT_FIELD } from "@/lib/intakeGuard";
 
 type Details = Record<string, string | boolean>;
 
@@ -42,6 +43,8 @@ export default function QuoteForm() {
   const [consent, setConsent] = useState({ contact: false, sms: false });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hidden honeypot: people never see or fill it; bots that fill every field do.
+  const [honeypot, setHoneypot] = useState("");
 
   const def = useMemo(() => getProduct(product), [product]);
   const consentText = buildConsentText(DEFAULT_AGENCY_NAME);
@@ -127,9 +130,10 @@ export default function QuoteForm() {
           state: contact.state,
           zip: contact.zip || undefined,
           details,
+          [HONEYPOT_FIELD]: honeypot,
           consent: {
             agencyName: DEFAULT_AGENCY_NAME,
-            // Record the exact wording agreed to: the SMS disclosure is included only if ticked.
+            // The wording shown here; the server stores its own copy for this version.
             consentText: buildConsentRecordText(DEFAULT_AGENCY_NAME, consent.sms),
             tcpaConsent: consent.contact,
             smsConsent: consent.sms,
@@ -149,8 +153,7 @@ export default function QuoteForm() {
         setSubmitting(false);
         return;
       }
-      const q = new URLSearchParams({ temp: data.temperature ?? "" });
-      router.push(`/quote/thank-you?${q.toString()}`);
+      router.push("/quote/thank-you");
     } catch {
       setError("Network error. Please try again.");
       setSubmitting(false);
@@ -343,6 +346,21 @@ export default function QuoteForm() {
             />
             <span className="text-sm text-slate-700">{smsConsentText}</span>
           </label>
+
+          {/* Honeypot: off-screen and hidden from assistive tech; left empty by people. */}
+          <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
+            <label>
+              Leave this field empty
+              <input
+                type="text"
+                name={HONEYPOT_FIELD}
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </label>
+          </div>
 
           <div className="flex justify-between">
             <button className="btn-secondary" disabled={submitting} onClick={() => setStep(3)}>Back</button>
