@@ -1,0 +1,86 @@
+name: Native mobile build (internal)
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/native-mobile.yml'
+      - 'model.mjs'
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/native-mobile.yml'
+      - 'model.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: vars.THRUST_NATIVE_BUILD_CI_ENABLED == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-24.04
+          - platform: ios
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install mobile dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Resolve SDK-matched Router peers
+        run: npx --no-install expo install expo-linking expo-constants
+      - run: npm run typecheck
+      - name: Generate the native project
+        run: npx --no-install expo prebuild --platform ${{ matrix.platform }} --no-install
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile Android test APK
+        if: matrix.platform == 'android'
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+          compgen -G 'app/build/outputs/apk/release/*.apk' >/dev/null
+      - name: Compile unsigned iOS simulator app
+        if: matrix.platform == 'ios'
+        run: |
+          cd ios
+          pod install
+          shopt -s nullglob
+          workspaces=(*.xcworkspace)
+          [[ ${#workspaces[@]} -eq 1 ]]
+          scheme="${workspaces[0]%.xcworkspace}"
+          xcodebuild -workspace "${workspaces[0]}" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          apps=(build/Build/Products/Release-iphonesimulator/*.app)
+          [[ ${#apps[@]} -eq 1 ]]
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" simulator-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thrust-${{ matrix.platform }}-internal
+          path: |
+            mobile/android/app/build/outputs/apk/release/*.apk
+            mobile/ios/simulator-app.zip
+            mobile/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
