@@ -27,11 +27,17 @@ function startOfToday(): Date {
 export async function routeLead(params: {
   productType: string;
   state: string;
+  consentAgencyId: string | null;
+  consentAgencyName: string;
 }): Promise<RoutingResult> {
-  const { productType, state } = params;
+  const { productType, state, consentAgencyId, consentAgencyName } = params;
+  // A lead with an absent or ambiguous seller must remain unassigned.
+  if (!consentAgencyId) {
+    return { agentId: null, agencyId: null, reason: 'No verified agency matches the named consent seller.', candidatesConsidered: 0 };
+  }
 
   const agents = await prisma.agent.findMany({
-    where: { status: "active" },
+    where: { status: "active", agencyId: consentAgencyId },
     include: { agency: true },
   });
 
@@ -54,7 +60,8 @@ export async function routeLead(params: {
     const enabled = products.length === 0 || products.includes(productType);
     const used = assignedToday.get(a.id) ?? 0;
     const hasCapacity = used < a.capacityPerDay;
-    return licensed && enabled && hasCapacity && a.agency?.status === "active";
+    return licensed && enabled && hasCapacity && a.agencyId === consentAgencyId &&
+      a.agency?.status === "active" && a.agency.name === consentAgencyName;
   });
 
   if (eligible.length === 0) {

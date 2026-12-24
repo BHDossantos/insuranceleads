@@ -9,11 +9,12 @@ import {
 const db = vi.hoisted(() => ({
   leadCreate: vi.fn(async (args: any) => ({ id: "lead-1", ...args.data })),
   findFirst: vi.fn(async () => null),
+  agencies: vi.fn(async () => [{ id: 'named', name: 'Thrust Insurance', licenseStates: 'MA,NH' }]),
 }));
 vi.mock("./db", () => ({
   prisma: {
     lead: { findFirst: db.findFirst, create: db.leadCreate },
-    agency: { findMany: vi.fn(async () => [{ licenseStates: "MA,NH" }]) },
+    agency: { findMany: db.agencies },
     agent: { findUnique: vi.fn(async () => null) },
     activityLog: { create: vi.fn(async () => ({})) },
   },
@@ -25,6 +26,7 @@ const notify = vi.hoisted(() => vi.fn(async (_ctx: Record<string, unknown>) => [
 vi.mock("./notifications", () => ({ notifyOnNewLead: notify }));
 
 import { createLead, leadInputSchema, serverConsentText } from "./leadService";
+import { routeLead } from "./routing";
 
 function input(consent: Record<string, unknown>) {
   return leadInputSchema.parse({
@@ -42,6 +44,8 @@ function input(consent: Record<string, unknown>) {
 beforeEach(() => {
   db.leadCreate.mockClear();
   notify.mockClear();
+  vi.mocked(routeLead).mockClear();
+  db.agencies.mockResolvedValue([{ id: "named", name: "Thrust Insurance", licenseStates: "MA,NH" }]);
 });
 
 describe("consent wording", () => {
@@ -168,3 +172,20 @@ describe("stored consent wording is built on the server", () => {
   });
 });
 
+
+describe("named seller assignment", () => {
+  it("records the exact unique agency ID even if an agent is unavailable", async () => {
+    await createLead(input({ tcpaConsent: true, emailConsent: true, phoneConsent: true }));
+    expect(routeLead).toHaveBeenCalledWith(expect.objectContaining({ consentAgencyId: "named", consentAgencyName: DEFAULT_AGENCY_NAME }));
+    expect(db.leadCreate.mock.calls[0][0].data.consent.create.agencyId).toBe("named");
+  });
+  it("holds ambiguous seller names without assigning an agency ID", async () => {
+    db.agencies.mockResolvedValue([
+      { id: "named", name: DEFAULT_AGENCY_NAME, licenseStates: "MA" },
+      { id: "duplicate", name: DEFAULT_AGENCY_NAME, licenseStates: "MA" },
+    ]);
+    await createLead(input({ tcpaConsent: true }));
+    expect(routeLead).toHaveBeenCalledWith(expect.objectContaining({ consentAgencyId: null }));
+    expect(db.leadCreate.mock.calls[0][0].data.consent.create.agencyId).toBeNull();
+  });
+});
