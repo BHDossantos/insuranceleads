@@ -11,20 +11,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (denied) return denied;
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
-  const lead = await prisma.lead.findUnique({ where: { id } });
+  const lead = await prisma.lead.findUnique({ where: { id }, include: { consent: true } });
   if (!lead) return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+
+  // Do not infer authorization from Lead.agencyId; older leads may have been misrouted.
+  const consent = lead.consent;
+  if (!consent?.tcpaConsent || !consent.agencyId || !consent.agencyName) {
+    return NextResponse.json({ error: "Named agency consent requires review before assignment." }, { status: 409 });
+  }
 
   let agentId: string | null = body.agentId ?? null;
   let agencyId: string | null = null;
   let reason = "";
 
   if (agentId) {
-    const agent = await prisma.agent.findUnique({ where: { id: agentId } });
+    const agent = await prisma.agent.findUnique({ where: { id: agentId }, include: { agency: true } });
     if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    if (agent.agencyId !== consent.agencyId || agent.agency?.name !== consent.agencyName || agent.agency.status !== "active" || agent.status !== "active") {
+      return NextResponse.json({ error: "Agent does not belong to the active agency named in consent." }, { status: 409 });
+    }
     agencyId = agent.agencyId;
     reason = "Manual assignment.";
   } else {
-    const routing = await routeLead({ productType: lead.productType, state: lead.state });
+    const routing = await routeLead({ productType: lead.productType, state: lead.state,
+      consentAgencyId: consent.agencyId, consentAgencyName: consent.agencyName });
     agentId = routing.agentId;
     agencyId = routing.agencyId;
     reason = routing.reason;
