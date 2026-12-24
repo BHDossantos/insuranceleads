@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "codex/insurance-operator-access-20261105": false
+      "codex/insurance-operator-access-20261105": false,
+      "jen/insuranceleads-consent-routing-20261224": false
     }
   }
 }
