@@ -150,8 +150,11 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
     isDuplicate,
   });
 
-  // Route before/independent of creation so we can store assignment atomically.
-  const routing = await routeLead({ productType: input.productType, state: input.state });
+  // Resolve only one exact active seller; ambiguously named agencies stay unassigned.
+  const matchingAgencies = agencies.filter((a) => a.name === input.consent.agencyName);
+  const consentAgencyId = matchingAgencies.length === 1 ? matchingAgencies[0].id : null;
+  const routing = await routeLead({ productType: input.productType, state: input.state,
+    consentAgencyId, consentAgencyName: input.consent.agencyName });
 
   const lead = await prisma.lead.create({
     data: {
@@ -175,7 +178,7 @@ export async function createLead(input: LeadInput, ctx: IntakeContext = {}): Pro
       consent: {
         create: {
           agencyName: input.consent.agencyName,
-          agencyId: routing.agencyId,
+          agencyId: consentAgencyId,
           // Server-built wording for this version, never the text the browser sent.
           consentText,
           tcpaConsent: input.consent.tcpaConsent,
