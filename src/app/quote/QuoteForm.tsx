@@ -15,6 +15,8 @@ import {
   PRIVACY_POLICY_VERSION,
   TERMS_VERSION,
   TCPA_VERSION,
+  INTAKE_UNAVAILABLE_MESSAGE,
+  INTAKE_NETWORK_MESSAGE,
 } from "@/lib/constants";
 import { HONEYPOT_FIELD } from "@/lib/intakeGuard";
 
@@ -147,15 +149,17 @@ export default function QuoteForm() {
           },
         }),
       });
-      const data = await res.json();
+      // A crashed server can answer with HTML or nothing; don't call that a network error.
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setError((data.errors ?? ["Something went wrong."]).join(" "));
+        const errors: string[] = Array.isArray(data.errors) && data.errors.length ? data.errors : [INTAKE_UNAVAILABLE_MESSAGE];
+        setError(errors.join(" "));
         setSubmitting(false);
         return;
       }
       router.push("/quote/thank-you");
     } catch {
-      setError("Network error. Please try again.");
+      setError(INTAKE_NETWORK_MESSAGE);
       setSubmitting(false);
     }
   }

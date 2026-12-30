@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createLead, leadInputSchema } from "@/lib/leadService";
 import { createRateLimiter } from "@/lib/rateLimit";
 import { PUBLIC_INTAKE_LIMIT, PUBLIC_INTAKE_WINDOW_MS, isHoneypotFilled } from "@/lib/intakeGuard";
+import { INTAKE_UNAVAILABLE_MESSAGE } from "@/lib/constants";
 
 // Best-effort per-IP limit for the public intake endpoint (per server instance).
 const intakeLimiter = createRateLimiter({ limit: PUBLIC_INTAKE_LIMIT, windowMs: PUBLIC_INTAKE_WINDOW_MS });
@@ -86,7 +87,15 @@ export async function POST(req: NextRequest) {
 
   const userAgent = req.headers.get("user-agent") ?? undefined;
 
-  const result = await createLead(parsed.data, { ipAddress, userAgent });
+  let result: Awaited<ReturnType<typeof createLead>>;
+  try {
+    result = await createLead(parsed.data, { ipAddress, userAgent });
+  } catch {
+    // Storage or routing failed. Never log the error or the request: both can
+    // hold the visitor's contact details. Tell the form plainly what to do.
+    console.error("leads.intake_failed");
+    return NextResponse.json({ ok: false, errors: [INTAKE_UNAVAILABLE_MESSAGE] }, { status: 503 });
+  }
   if (!result.ok) {
     return NextResponse.json({ ok: false, errors: result.errors ?? [] }, { status: 422 });
   }
