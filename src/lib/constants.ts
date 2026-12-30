@@ -13,6 +13,12 @@ export const CONTACT_PHONES = [
   { display: "+1 (857) 380-1011", tel: "+18573801011" },
 ] as const;
 
+// Shown when a quote request can't be saved (database or server down, or the
+// network drops). Retrying may not help, so both always offer a phone number.
+const INTAKE_PHONE_LINE = `call or text us at ${CONTACT_PHONES[0].display} and we'll take it by phone.`;
+export const INTAKE_UNAVAILABLE_MESSAGE = `We couldn't save your quote request just now. Please ${INTAKE_PHONE_LINE}`;
+export const INTAKE_NETWORK_MESSAGE = `Network error. Check your connection and try again. If it keeps failing, ${INTAKE_PHONE_LINE}`;
+
 // Bump these whenever the consent wording or the linked policies change, so each
 // stored ConsentRecord shows exactly which version the consumer agreed to.
 // 2026-12: agency renamed to Thrust Insurance; SMS consent split into its own optional box.
